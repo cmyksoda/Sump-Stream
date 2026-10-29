@@ -15,7 +15,7 @@ A 24/7 broadcast of every sump on YouTube. Why? Sump.
 
 ## License
 
-sump.stream is free software under the [GNU General Public License, version 3](LICENSE).
+sump.stream is free software under the [GNU General Public License, version 3 or later](LICENSE).
 
 ---
 
