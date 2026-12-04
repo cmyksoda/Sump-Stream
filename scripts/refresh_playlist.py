@@ -328,7 +328,6 @@ QUERIES = [
 
 QUERIES = list(dict.fromkeys(QUERIES))
 
-# playlists and channels with these in the name get expanded in full
 COLLECTION_QUERIES = [
     "sump", "sumps", "sump pump", "sump pumps", "aquarium sump", "reef sump", "sump tank",
     "sump filter", "sump refugium", "diy sump", "oil sump", "engine sump", "sump guard",
