@@ -400,6 +400,11 @@ html[data-playing='true'] .pilot {
 }
 
 @media (width < 40rem) {
+  .spec-readout {
+    flex-direction: column;
+    gap: 2px;
+  }
+
   .panel {
     grid-template-columns: auto auto;
     grid-template-areas:
