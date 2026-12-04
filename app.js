@@ -1,37 +1,40 @@
 /* sump.stream broadcast engine.
-   No server: the "live" schedule is a seeded shuffle per UTC day, and your
+   No server: the live schedule is a seeded shuffle per UTC day, and your
    position in it is just the wall clock. Every viewer sees the same sump. */
 
 (() => {
-  "use strict";
+  'use strict';
 
   const DAY = 86400;
-  const tickerEl = document.getElementById("nowplaying");
+  const STALL_MS = 45000;
+  const STALL_POLL_MS = 5000;
+  const RESYNC_GRACE_MS = 2500;
+  const SYNC_FLASH_MS = 600;
+
+  const tickerEl = document.getElementById('nowplaying');
+  const countEl = document.getElementById('count');
+  const refreshedEl = document.getElementById('refreshed');
+  const staticEl = document.getElementById('static');
+  const tuneinEl = document.getElementById('tunein');
+  const muteBtn = document.getElementById('mute');
+  const ccBtn = document.getElementById('cc');
+  const liveBtn = document.getElementById('live');
+  const shieldEl = document.getElementById('shield');
 
   if (!window.SUMP || !window.SUMP.videos || window.SUMP.videos.length === 0) {
-    tickerEl.textContent = "no sumps loaded — run scripts/refresh_playlist.py first";
-    return;
-  }
-
-  // youtube embeds require a referer header; file:// sends none (error 153)
-  if (location.protocol === "file:") {
-    tickerEl.textContent = "youtube refuses to sump over file:// — serve the folder instead";
-    const btn = document.getElementById("tunein");
-    btn.innerHTML = "no sump over file:// (´•ᴥ•｀)<br><small>run: python3 -m http.server 8000<br>then visit localhost:8000</small>";
-    btn.style.cursor = "default";
+    tickerEl.textContent = 'No sumps loaded. Run scripts/refresh_playlist.py first.';
     return;
   }
 
   const videos = window.SUMP.videos;
-  document.getElementById("count").textContent = videos.length.toLocaleString("en-US");
-  document.getElementById("refreshed").textContent = window.SUMP.generated;
-
-  /* ---- deterministic daily schedule ---- */
+  countEl.textContent = videos.length.toLocaleString('en-US');
+  refreshedEl.textContent = window.SUMP.generated;
 
   function mulberry32(seed) {
     let a = seed >>> 0;
     return () => {
-      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
       let t = Math.imul(a ^ (a >>> 15), 1 | a);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -39,7 +42,9 @@
   }
 
   let cachedDay = -1;
-  let order = [], cum = [], total = 0;
+  let order = [];
+  let cum = [];
+  let total = 0;
 
   function orderFor(day) {
     if (day === cachedDay) return;
@@ -50,8 +55,12 @@
       const j = Math.floor(rand() * (i + 1));
       [order[i], order[j]] = [order[j], order[i]];
     }
-    cum = []; total = 0;
-    for (const v of order) { cum.push(total); total += v.duration; }
+    cum = [];
+    total = 0;
+    for (const v of order) {
+      cum.push(total);
+      total += v.duration;
+    }
     cachedDay = day;
   }
 
@@ -64,24 +73,99 @@
     return { index: i, offset: Math.floor(t - cum[i]) };
   }
 
-  /* ---- player ---- */
+  function setNowPlaying(title, videoId) {
+    tickerEl.textContent = title;
+    tickerEl.title = title;
+    if (videoId) {
+      tickerEl.href = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+    } else {
+      tickerEl.removeAttribute('href');
+    }
+  }
+
+  const initialSlot = scheduleNow();
+  setNowPlaying(order[initialSlot.index].title, order[initialSlot.index].id);
+
+  // youtube embeds require a referer header; file:// sends none (error 153)
+  if (location.protocol === 'file:') {
+    setNowPlaying('YouTube refuses to sump over file://. Serve the folder instead.');
+    tuneinEl.disabled = true;
+    const mainLabel = tuneinEl.querySelector('.tune-label');
+    const subLabel = tuneinEl.querySelector('.tune-sub');
+    if (mainLabel) mainLabel.textContent = 'Serve over HTTP to watch';
+    if (subLabel) subLabel.textContent = 'Run python3 -m http.server 8000 and open localhost:8000';
+    return;
+  }
 
   const badIds = new Set(); // embed-blocked or broken, skipped for this viewer
   let player = null;
-  let current = -1;
+  let current = initialSlot.index;
   let hasPlayed = false;
+  let tunedIn = false;
+  let needsResync = false;
+  let resyncing = false;
+  let resyncTimer = null;
+  let isMuted = true;
+  let captionsOn = false;
   let lastPlayingAt = Date.now();
 
-  const staticEl = document.getElementById("static");
-  const tuneinEl = document.getElementById("tunein");
-  const muteBtn = document.getElementById("mute");
+  function markResyncing() {
+    resyncing = true;
+    clearTimeout(resyncTimer);
+    resyncTimer = setTimeout(() => {
+      resyncing = false;
+    }, RESYNC_GRACE_MS);
+  }
 
-  function setNowPlaying(title) {
-    tickerEl.textContent = "now sumping: " + title;
-    // restart the crawl so long titles start from the edge
-    tickerEl.style.animation = "none";
-    void tickerEl.offsetWidth;
-    tickerEl.style.animation = "";
+  function syncMuteUI(muted) {
+    isMuted = muted;
+    muteBtn.disabled = !tunedIn;
+    muteBtn.dataset.muted = String(muted);
+    muteBtn.setAttribute('aria-pressed', String(muted));
+    const label = !tunedIn
+      ? 'Tune in first to control sound'
+      : muted
+        ? 'Unmute sound'
+        : 'Mute sound';
+    muteBtn.setAttribute('aria-label', label);
+    muteBtn.title = label;
+    const textNode = muteBtn.querySelector('.mute-text');
+    if (textNode) textNode.textContent = muted ? 'Muted' : 'Sound';
+  }
+
+  function setMuted(muted) {
+    const effective = tunedIn ? muted : true;
+    syncMuteUI(effective);
+    if (!player) return;
+    if (effective && typeof player.mute === 'function') player.mute();
+    else if (!effective && typeof player.unMute === 'function') player.unMute();
+  }
+
+  function returnToTuneIn() {
+    if (!tunedIn) return;
+    tunedIn = false;
+    needsResync = true;
+    resyncing = false;
+    clearTimeout(resyncTimer);
+    delete document.documentElement.dataset.tuned;
+    delete document.documentElement.dataset.playing;
+    setMuted(true);
+    if (player && typeof player.pauseVideo === 'function') {
+      player.pauseVideo();
+    }
+    staticEl.classList.remove('gone');
+    tuneinEl.hidden = false;
+  }
+
+  function applyCaptions() {
+    if (!player) return;
+    if (captionsOn) {
+      if (typeof player.loadModule === 'function') player.loadModule('captions');
+    } else if (typeof player.unloadModule === 'function') {
+      // both module names: "captions" is the html5 player, "cc" the legacy one
+      player.unloadModule('captions');
+      player.unloadModule('cc');
+    }
   }
 
   function playAt(index, offset) {
@@ -93,17 +177,24 @@
       hops++;
     }
     if (hops >= order.length) {
-      tickerEl.textContent = "every single sump failed to load. incredible. refresh?";
+      setNowPlaying('Every single sump failed to load. Incredible. Refresh?');
       return;
     }
     current = i;
-    player.loadVideoById({ videoId: order[i].id, startSeconds: offset });
-    setNowPlaying(order[i].title);
+    markResyncing();
+    if (player && typeof player.loadVideoById === 'function') {
+      player.loadVideoById({ videoId: order[i].id, startSeconds: offset });
+    }
+    setNowPlaying(order[i].title, order[i].id);
   }
 
   function resync() {
     const s = scheduleNow();
     playAt(s.index, s.offset);
+    liveBtn.dataset.synced = 'true';
+    setTimeout(() => {
+      delete liveBtn.dataset.synced;
+    }, SYNC_FLASH_MS);
   }
 
   // youtube's embed sometimes boots with a stale viewport measurement and
@@ -111,16 +202,27 @@
   function kickLayout() {
     const f = player && player.getIframe && player.getIframe();
     if (!f) return;
-    f.style.height = "calc(100% + 1px)";
-    requestAnimationFrame(() => { f.style.height = ""; });
+    f.style.height = 'calc(100% + 1px)';
+    requestAnimationFrame(() => {
+      f.style.height = '';
+    });
   }
 
   function onStateChange(e) {
     if (e.data === YT.PlayerState.PLAYING) {
       hasPlayed = true;
+      resyncing = false;
+      clearTimeout(resyncTimer);
       lastPlayingAt = Date.now();
+      if (tunedIn) {
+        document.documentElement.dataset.playing = 'true';
+      }
       kickLayout();
       applyCaptions(); // each new video reloads the caption module; reapply choice
+    } else if (e.data === YT.PlayerState.PAUSED) {
+      if (tunedIn && !resyncing) {
+        returnToTuneIn();
+      }
     } else if (e.data === YT.PlayerState.ENDED) {
       const s = scheduleNow();
       // if the clock still points at what just ended we're running late; move on
@@ -134,53 +236,40 @@
     playAt(current + 1, 0);
   }
 
-  function setMuted(muted) {
-    if (!player) return;
-    if (muted) player.mute(); else player.unMute();
-    muteBtn.textContent = muted ? "\u{1F507}" : "\u{1F50A}";
-  }
+  syncMuteUI(true);
 
-  /* ---- captions: off by default ---- */
-
-  const ccBtn = document.getElementById("cc");
-  let captionsOn = false;
-
-  function applyCaptions() {
-    if (!player) return;
-    if (captionsOn) {
-      player.loadModule("captions");
-    } else {
-      // both module names: "captions" is the html5 player, "cc" the legacy one
-      player.unloadModule("captions");
-      player.unloadModule("cc");
-    }
-  }
-
-  ccBtn.addEventListener("click", () => {
+  ccBtn.addEventListener('click', () => {
     captionsOn = !captionsOn;
-    ccBtn.classList.toggle("on", captionsOn);
-    ccBtn.setAttribute("aria-pressed", String(captionsOn));
+    ccBtn.classList.toggle('on', captionsOn);
+    ccBtn.setAttribute('aria-pressed', String(captionsOn));
     applyCaptions();
   });
 
   window.onYouTubeIframeAPIReady = () => {
     const s = scheduleNow();
     current = s.index;
-    player = new YT.Player("player", {
-      width: "100%",
-      height: "100%",
+    player = new YT.Player('player', {
+      width: '100%',
+      height: '100%',
       videoId: order[s.index].id,
       playerVars: {
-        autoplay: 1, mute: 1, start: s.offset,
-        controls: 0, disablekb: 1, fs: 0, rel: 0,
-        iv_load_policy: 3, playsinline: 1,
+        autoplay: 1,
+        mute: 1,
+        start: s.offset,
+        controls: 0,
+        disablekb: 1,
+        fs: 0,
+        rel: 0,
+        iv_load_policy: 3,
+        playsinline: 1,
       },
       events: {
         onReady: () => {
-          player.mute();
-          player.playVideo();
+          setMuted(tunedIn ? isMuted : true);
+          applyCaptions();
+          if (typeof player.playVideo === 'function') player.playVideo();
           kickLayout();
-          setNowPlaying(order[current].title);
+          setNowPlaying(order[current].title, order[current].id);
         },
         onStateChange,
         onError,
@@ -188,34 +277,54 @@
     });
   };
 
-  tuneinEl.addEventListener("click", () => {
-    tuneinEl.classList.add("hidden");
-    staticEl.classList.add("gone");
+  tuneinEl.addEventListener('click', () => {
+    tunedIn = true;
+    document.documentElement.dataset.tuned = 'true';
+    tuneinEl.hidden = true;
+    staticEl.classList.add('gone');
     setMuted(false);
-    if (player) player.playVideo(); // the click is the autoplay-unblocking gesture
+    if (needsResync) {
+      needsResync = false;
+      resync();
+    } else if (player && typeof player.playVideo === 'function') {
+      player.playVideo(); // the click is the autoplay-unblocking gesture
+    }
+    liveBtn.focus();
   });
 
-  document.getElementById("shield").addEventListener("click", () => {
-    if (player) setMuted(player.isMuted() === false);
+  tickerEl.addEventListener('click', () => {
+    if (tunedIn) returnToTuneIn();
   });
-  muteBtn.addEventListener("click", () => {
-    if (player) setMuted(player.isMuted() === false);
-  });
-  document.getElementById("live").addEventListener("click", resync);
+
+  function toggleMute() {
+    if (!tunedIn) return;
+    if (player && typeof player.isMuted === 'function') {
+      setMuted(player.isMuted() === false);
+    } else {
+      setMuted(!isMuted);
+    }
+  }
+
+  shieldEl.addEventListener('click', toggleMute);
+  muteBtn.addEventListener('click', toggleMute);
+  liveBtn.addEventListener('click', resync);
 
   // a sump that never starts would freeze the broadcast forever; skip it.
-  // gated on hasPlayed so blocked-autoplay browsers don't silently churn.
+  // gated on tunedIn and hasPlayed so idle or blocked-autoplay browsers don't silently churn.
   setInterval(() => {
-    if (!hasPlayed || !player || typeof player.getPlayerState !== "function") return;
+    if (!tunedIn || !hasPlayed || !player || typeof player.getPlayerState !== 'function') return;
     const st = player.getPlayerState();
-    if (st === YT.PlayerState.PLAYING) { lastPlayingAt = Date.now(); return; }
-    if (Date.now() - lastPlayingAt > 45000) {
+    if (st === YT.PlayerState.PLAYING) {
+      lastPlayingAt = Date.now();
+      return;
+    }
+    if (Date.now() - lastPlayingAt > STALL_MS) {
       lastPlayingAt = Date.now();
       onError();
     }
-  }, 5000);
+  }, STALL_POLL_MS);
 
-  const tag = document.createElement("script");
-  tag.src = "https://www.youtube.com/iframe_api";
+  const tag = document.createElement('script');
+  tag.src = 'https://www.youtube.com/iframe_api';
   document.head.appendChild(tag);
 })();

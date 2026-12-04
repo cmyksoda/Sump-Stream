@@ -11,7 +11,7 @@ A 24/7 broadcast of every sump on YouTube. Why? Sump.
 
 - **YouTube IFrame Player API** by YouTube, which plays every video in the rotation
 - **yt-dlp** by the yt-dlp contributors, which `scripts/refresh_playlist.py` uses to find the sump videos
-- **DynaPuff** by Toshi Omagari and Jennifer Daniel (The DynaPuff Project Authors), the typeface of the whole site, loaded from Google Fonts
+- **Archivo** by Omnibus-Type and **Fragment Mono** by Wei Huang, the typefaces of the site, loaded from Google Fonts
 
 ## License
 

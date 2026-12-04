@@ -1,57 +1,134 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>sump.stream — 24/7 sump</title>
-  <meta name="description" content="A 24/7 broadcast of every sump on YouTube. Why? Sump.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💧</text></svg>">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DynaPuff:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2026-08-27b">
-</head>
-<body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>sump.stream — 24/7 sump</title>
+    <meta name="description" content="A 24/7 broadcast of every sump on YouTube. Why? Sump." />
+    <meta name="color-scheme" content="dark" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2356b881'><path d='M12 2.5C12 2.5 5.5 10 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5Z'/></svg>"
+    />
 
-  <header class="masthead">
-    <h1 class="title">SUMP.STREAM</h1>
-    <svg class="underline" viewBox="0 0 300 20" aria-hidden="true">
-      <path d="M4 12 C 40 4, 70 18, 110 10 S 190 4, 230 12 S 280 16, 296 8"
-            fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
-    </svg>
-    <p class="tagline">24/7 &bull; all sump &bull; no mercy</p>
-  </header>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=Fragment+Mono&display=swap"
+      rel="stylesheet"
+    />
 
-  <main class="stage">
-    <div class="tv">
-      <div class="screen">
-        <div id="player"></div>
-        <!-- blocks seeking/pausing: it's LIVE, you get what the schedule gives you -->
-        <div id="shield" title="click to mute/unmute"></div>
-        <div id="static" aria-hidden="true"></div>
-        <button id="tunein" type="button">
-          <span class="dot" aria-hidden="true"></span> TUNE&nbsp;IN
-          <small>(with sound)</small>
-        </button>
-      </div>
+    <link rel="stylesheet" href="style.css?v=2026-12-04" />
+  </head>
 
-      <div class="statusbar">
-        <button id="live" type="button" title="resync to the live schedule">
-          <span class="dot" aria-hidden="true"></span> LIVE
-        </button>
-        <div class="ticker"><span id="nowplaying">tuning the sump antenna&hellip;</span></div>
-        <button id="cc" type="button" title="captions on/off" aria-pressed="false">CC</button>
-        <button id="mute" type="button" title="mute / unmute" aria-label="mute or unmute">🔊</button>
-      </div>
+  <body>
+    <div class="page">
+      <header class="header">
+        <h1 class="wordmark">sump.stream</h1>
+        <p class="spec-readout">
+          <span>24/7 synchronized UTC broadcast</span>
+          <span><span id="count" class="spec-count">0</span> sumps in rotation</span>
+        </p>
+      </header>
+
+      <main class="monitor" aria-label="Sump broadcast player">
+        <div class="screen">
+          <div id="player"></div>
+          <div id="shield" title="Click to mute or unmute"></div>
+          <div id="static" aria-hidden="true"></div>
+          <button id="tunein" type="button">
+            <span class="tune-pill">
+              <svg
+                class="ico"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+              <span class="tune-label">Tune in with sound</span>
+            </span>
+            <span class="tune-sub">Everyone watches the same sump at the same second.</span>
+          </button>
+        </div>
+
+        <div class="panel">
+          <button id="live" class="live-btn" type="button" title="Resync to the live UTC schedule">
+            <span class="pilot" aria-hidden="true"></span>
+            <span>Live</span>
+          </button>
+
+          <div class="readout">
+            <span class="readout-label">Now playing</span>
+            <a id="nowplaying" target="_blank" rel="noopener noreferrer">Loading schedule…</a>
+          </div>
+
+          <div class="panel-right">
+            <button
+              id="cc"
+              class="panel-btn"
+              type="button"
+              title="Toggle captions"
+              aria-pressed="false"
+            >
+              CC
+            </button>
+            <button
+              id="mute"
+              class="panel-btn"
+              type="button"
+              data-muted="true"
+              aria-pressed="true"
+              aria-label="Tune in first to control sound"
+              disabled
+            >
+              <svg
+                class="ico ico-on"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              </svg>
+              <svg
+                class="ico ico-off"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="22" y1="9" x2="16" y2="15" />
+                <line x1="16" y1="9" x2="22" y2="15" />
+              </svg>
+              <span class="mute-text">Muted</span>
+            </button>
+          </div>
+        </div>
+      </main>
+
+      <footer class="footer">
+        <p>Not affiliated with any sump. Videos belong to their creators.</p>
+        <p>Refreshed <span id="refreshed" class="footer-date">?</span></p>
+      </footer>
     </div>
-  </main>
 
-  <footer class="basement">
-    <p><span id="count">?</span> sumps in rotation</p>
-    <p class="fine">not affiliated with any sump &bull; videos belong to their creators &bull; refreshed <span id="refreshed">?</span></p>
-  </footer>
-
-  <script src="videos.js?v=2026-08-27"></script>
-  <script src="app.js?v=2026-08-27b"></script>
-</body>
+    <script src="videos.js?v=2026-08-27"></script>
+    <script src="app.js?v=2026-12-04"></script>
+  </body>
 </html>
