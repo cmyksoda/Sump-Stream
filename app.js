@@ -147,7 +147,6 @@
     needsResync = true;
     resyncing = false;
     clearTimeout(resyncTimer);
-    delete document.documentElement.dataset.tuned;
     delete document.documentElement.dataset.playing;
     setMuted(true);
     if (player && typeof player.pauseVideo === 'function') {
@@ -279,7 +278,6 @@
 
   tuneinEl.addEventListener('click', () => {
     tunedIn = true;
-    document.documentElement.dataset.tuned = 'true';
     tuneinEl.hidden = true;
     staticEl.classList.add('gone');
     setMuted(false);

@@ -177,7 +177,7 @@ QUERIES = [
     "sump kit", "sump conversion", "sump swap", "sump modification", "sump mod", "rear sump",
     "front sump", "mid sump", "sump depth", "sump capacity", "sump oil level", "sump temperature",
     "sump temp", "sump cooler", "sump window", "sump pickup", "oil pickup sump", "sump strainer",
-    "sump filter engine", "sump oil filter", "sump drain", "sump drain plug", "sump oil change",
+    "sump filter engine", "sump oil filter", "sump drain plug", "sump oil change",
     "sump oil drain", "oil sump drain", "sump oil extractor", "sump pump oil extractor",
     "sump oil pump", "transmission sump", "gearbox sump", "gearbox sump plug", "diff sump",
     "transmission sump plug", "auto transmission sump", "sump torque", "sump bolts torque",
@@ -210,7 +210,7 @@ QUERIES = [
     "husqvarna sump", "beta sump", "sherco sump", "gasgas sump", "trials bike sump",
     "enduro sump", "motocross sump", "adventure bike sump", "sump guard bike",
     "sump guard scooter", "sump bash", "sump skid", "sump bashed", "sump ripped", "sump torn",
-    "sump hole", "sump split", "sump vibration", "sump rust", "rusty sump", "sump rot",
+    "sump split", "sump vibration", "sump rust", "rusty sump", "sump rot",
     "rotten sump", "sump repair kit", "sump plug repair kit", "sump plug kit", "sump plug set",
     "sump plug key", "sump plug tool", "sump plug socket", "sump key", "sump spanner",
     "sump wrench", "sump drain tool", "sump pump car", "sump pump engine", "sump pump oil",
@@ -285,7 +285,7 @@ QUERIES = [
     "sump pronunciation", "sump word", "what is a sump", "what is sump", "what is a sump pump",
     "what does sump mean", "sump slang", "sump etymology", "sump english", "sump language",
     "sump in hindi", "sump hindi", "sump tamil", "sump telugu", "sump malayalam", "sump kannada",
-    "sump marathi", "sump bengali", "sump urdu", "sump gujarati", "sump tank cleaning",
+    "sump marathi", "sump bengali", "sump urdu", "sump gujarati",
     "sump tank cleaning india", "sump cleaning india", "sump water tank", "sump tank water",
     "sump tank construction", "sump tank house", "sump tank motor", "sump motor",
     "sump motor repair", "sump motor installation", "sump pump india", "sump tank design",
@@ -365,14 +365,6 @@ def is_sump(title: str) -> bool:
     return any(not NOT_SUMP.search(w) for w in SUMPWORD.findall(title))
 
 
-def sp(sort: int = 0, duration: int = 0, upload: int = 0, kind: int = 1) -> str:
-    """YouTube's search-filter blob: protobuf {1: sort, 2: {1: upload, 2: type, 3: duration}}."""
-    filt = (b"\x08" + bytes([upload]) if upload else b"") + b"\x10" + bytes([kind])
-    filt += b"\x18" + bytes([duration]) if duration else b""
-    raw = (b"\x08" + bytes([sort]) if sort else b"") + b"\x12" + bytes([len(filt)]) + filt
-    return quote(quote(base64.b64encode(raw).decode()))  # youtube double-encodes it
-
-
 SORT_RATING, SORT_DATE, SORT_VIEWS = 1, 2, 3
 DUR_SHORT, DUR_LONG, DUR_MEDIUM = 1, 2, 3
 UP_MONTH, UP_YEAR = 4, 5
@@ -388,6 +380,14 @@ DEEP_VARIANTS = [
     (0, DUR_MEDIUM, 0),
     (0, DUR_LONG, 0),
 ]
+
+
+def sp(sort: int = 0, duration: int = 0, upload: int = 0, kind: int = KIND_VIDEO) -> str:
+    """YouTube's search-filter blob: protobuf {1: sort, 2: {1: upload, 2: type, 3: duration}}."""
+    filt = (b"\x08" + bytes([upload]) if upload else b"") + b"\x10" + bytes([kind])
+    filt += b"\x18" + bytes([duration]) if duration else b""
+    raw = (b"\x08" + bytes([sort]) if sort else b"") + b"\x12" + bytes([len(filt)]) + filt
+    return quote(quote(base64.b64encode(raw).decode()))  # youtube double-encodes it
 
 
 def search_url(
