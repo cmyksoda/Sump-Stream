@@ -639,6 +639,16 @@ def main() -> int:
             index.read_text(),
         )
     )
+
+    plain = ROOT / "llms.txt"
+    plain.write_text(
+        re.sub(
+            r"[\d,]+ sumps in rotation, about \d+ days of footage, last refreshed on [\d-]+",
+            f"{len(videos):,} sumps in rotation, about {total // 86400} days of footage, "
+            f"last refreshed on {payload['generated']}",
+            plain.read_text(),
+        )
+    )
     print(
         f"wrote {OUT.name}: {len(videos)} sumps, {total / 3600:.1f}h of footage "
         f"({hoard.skipped} skipped for length/liveness) in {(time.time() - start) / 60:.0f} min"
