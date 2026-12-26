@@ -1,0 +1,6 @@
+# AI readers are welcome. Plain-text version of the page: https://sump.stream/llms.txt
+
+User-agent: *
+Allow: /
+
+Sitemap: https://sump.stream/sitemap.xml
